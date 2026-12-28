@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.DS_Store
+*.img
+*.apk
+*.exe
+*.zip
+*.log
+03-tablet-backup/
+backup/
+work/
