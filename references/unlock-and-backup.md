@@ -1,6 +1,6 @@
-# Bootloader 解锁、无 Windows 静态解包与黄金冷备份指南
+# Bootloader 解锁、安全静态解包与黄金冷备份指南（Windows / macOS / Linux 通用）
 
-本指南适用于 **一加平板 2 Pro（`OPD2413`）** 与 **OPPO Pad 4 Pro（`OPD2409`）**，均搭载高通骁龙 8 至尊版（**SM8750 / 8E**）。
+本指南适用于 **一加平板 2 Pro（`OPD2413`）** 与 **OPPO Pad 4 Pro（`OPD2409`）**，均搭载高通骁龙 8 至尊版（**SM8750 / 8E**）。**Windows、macOS、Linux 电脑均可直接按本指南操作**（Windows 终端将命令里的 `python3` 替换为 `python` 即可）。
 
 ---
 
@@ -24,11 +24,12 @@
 
 ---
 
-## 二、纯 Mac / Linux 静态解包 `.exe`（无需 Windows！）
+## 二、全平台纯 Python 静态解包 `.exe`（Windows / macOS / Linux 通用）
 
-不需要虚拟机，也不需要运行任何未知 `.exe`，直接用本技能内置纯 Python 解包脚本：
+不管你是 Windows（避免未知 `.exe` 被杀毒软件拦截或脚本只认单一机型），还是 macOS / Linux（没有 Windows 电脑），都推荐直接用本技能内置的纯 Python 静态解包脚本，**绝不执行 `.exe`**：
 
 ```bash
+# Windows 用 python，macOS / Linux 用 python3
 python3 scripts/extract_unlock_exe.py /path/to/欧加真8E解锁文件.exe --out ./work/8e-extracted
 ```
 
@@ -50,6 +51,13 @@ python3 scripts/cold_backup_and_flash_abl.py \
   --backup-dir ./work/tablet-backup \
   --extra-apk-dir ./work/backup-apk
 ```
+
+### Windows 专属高频坑：ADB 能认，但重启到 Fastboot 后 `fastboot devices` 为空
+* 这是 Windows 最常见的问题（缺少 Fastboot 驱动，**不是**平板变砖）：
+  1. 保持平板停在 Fastboot 并插着线，右键 Windows「开始」按钮 → 打开 **「设备管理器」**；
+  2. 看 **「其他设备」** 下有没有带黄色感叹号的 `Android` / `Fastboot` / `OPD24xx`；
+  3. **最省事解法**：打开 Windows **设置 → Windows 更新 → 高级选项 → 可选更新 → 驱动程序更新**，勾选并安装 `Google, Inc. - Other hardware - Android Bootloader Interface`（或安装 OPPO / 一加官方 USB 驱动）；
+  4. 装完后再跑 `fastboot devices` 就能立刻看到平板序列号了。
 
 ### 实测高频坑位提醒
 

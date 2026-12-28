@@ -53,9 +53,10 @@ fastboot -s <SERIAL> boot /path/to/installer.img
    * **真实踩坑**：国内直连 GitHub 常常只有 **50–90 KB/s** 甚至卡死在 `0.0 / 0.1 GiB`；Apple CDN 也可能到 12–13 GB 时龟速卡住。
    * **正确配置**：
      1. 确保电脑和平板连的是**同一个 Wi-Fi**；
-     2. 在电脑代理客户端（Clash / Mihomo / Shadowrocket / iKuuu 等）中打开 **「允许局域网连接 / Allow LAN」**；
-     3. 在平板 Wi-Fi 界面的 **「HTTP 代理（可选）」** 填入 `check_environment_and_device.py` 测出的 **`电脑局域网IP:端口`**（如 `192.168.1.100:7890` 或 `192.168.1.100:12000`）；
-     4. 建议电脑保持不休眠（macOS 可在终端跑 `caffeinate -d -i` 防止电脑锁屏断代理，直到平板下载完成进入组装系统盘阶段！）。
+     2. 在电脑代理客户端（Clash / Mihomo / v2rayN / Shadowrocket / iKuuu 等）中打开 **「允许局域网连接 / Allow LAN」**；
+     3. **Windows 防火墙检查**：若开启 Allow LAN 后 `check_environment_and_device.py` 仍提示局域网不可达，打开 Windows **设置 → 网络和 Internet → WLAN → 当前 Wi-Fi**，将网络配置文件改为 **「专用网络」**（或在 Windows 防火墙允许代理程序通过专用网络）；
+     4. 在平板 Wi-Fi 界面的 **「HTTP 代理（可选）」** 填入 `check_environment_and_device.py` 测出的 **`电脑局域网IP:端口`**（如 `192.168.1.100:7890` 或 `192.168.1.100:12000`）；
+     5. 建议电脑保持不休眠，防止锁屏断代理（**Windows** 可在「电源和睡眠」将接电休眠临时改为「从不」；**macOS** 可在终端运行 `caffeinate -d -i`），直到平板下载完成进入组装系统盘阶段。
 4. **按住「按住 2 秒开始」开始安装**：
    * 下载（约 10–25 分钟，取决于网速）→ 组装系统盘（约 10–15 分钟）→ 写入启动引导 → 自动重启进入原生 macOS 桌面！
 
@@ -69,9 +70,10 @@ fastboot -s <SERIAL> boot /path/to/installer.img
 * 平板会自动识别上次未完成的安装状态，选择界面第一项继续即可**自动复用已下载的 12+ GiB 缓存**，直接从断点继续完成组装和写盘。
 
 ### 情况 B：在线更新时忘填代理卡在 `0.0 / 0.1 GiB`，且长按电源键没反应
-* 此时平板安装环境正在运行，并且通过 USB-C 暴露了内置 CDC 串口（macOS 为 `/dev/cu.usbmodem*`，Linux 为 `/dev/ttyACM*`）。
-* 用数据线把平板连回电脑，运行本技能内置串口救援脚本：
+* 此时平板安装环境正在运行，并且通过 USB-C 暴露了内置 CDC 串口（Windows 为 `COMx`，macOS 为 `/dev/cu.usbmodem*`，Linux 为 `/dev/ttyACM*`）。
+* 用数据线把平板连回电脑，运行本技能内置串口救援脚本（Win/Mac/Linux 全原生支持）：
   ```bash
+  # Windows 用 python，macOS / Linux 用 python3
   python3 scripts/rescue_serial_reboot.py
   ```
 * 脚本会优雅下发 `sync` 并让平板自动重启回 Bootloader Fastboot，然后直接再 `fastboot boot` 新版 `installer.img`，在 Wi-Fi 屏补填局域网代理即可满速完成升级。

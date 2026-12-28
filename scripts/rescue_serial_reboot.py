@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """
-平板安装器/更新器卡死 USB 串口优雅重启救援脚本（macOS / Linux）
-================================================================
+平板安装器/更新器卡死 USB 串口优雅重启救援脚本（Windows / macOS / Linux 全支持）
+================================================================================
 适用场景：
   平板处于 onepluspad-2pro-macos 的触控安装或在线更新界面（例如忘填代理导致
   卡在下载 `0.0 / 0.1 GiB`），且长按电源键无法重启时：
   通过 USB-C 数据线连回电脑，利用安装环境自带的 USB CDC 串口下发
   `sync; (sleep 1; reboot-bootloader) >/dev/null 2>&1 &`，
   优雅重启平板回到 Bootloader Fastboot。
+
+零第三方依赖：
+  - Windows：原生 Win32 API (ctypes kernel32) 操作 COMx 串口
+  - macOS / Linux：原生 POSIX termios 操作 /dev/cu.usbmodem* 或 /dev/ttyACM*
 """
 
 from __future__ import annotations
@@ -28,10 +32,127 @@ def find_serial_ports() -> list[str]:
         return sorted(glob.glob("/dev/cu.usbmodem*"))
     if system == "Linux":
         return sorted(glob.glob("/dev/ttyACM*"))
+    if system == "Windows":
+        ports: list[str] = []
+        try:
+            import winreg  # type: ignore
+
+            key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DEVICEMAP\SERIALCOMM")
+            i = 0
+            while True:
+                try:
+                    name, val, _ = winreg.EnumValue(key, i)
+                    i += 1
+                    val_str = str(val).strip()
+                    if val_str.upper().startswith("COM"):
+                        # 优先识别 USB 虚拟串口 (USBSER)
+                        ports.append((0 if "USBSER" in name.upper() else 1, val_str))
+                except OSError:
+                    break
+            winreg.CloseKey(key)
+        except Exception:
+            return []
+        ports.sort()
+        return [p[1] for p in ports]
     return []
 
 
-def send_reboot_bootloader(port: str, timeout: float = 20.0) -> None:
+def send_reboot_windows(port: str, timeout: float = 20.0) -> None:
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    GENERIC_READ = 0x80000000
+    GENERIC_WRITE = 0x40000000
+    OPEN_EXISTING = 3
+    INVALID_HANDLE_VALUE = wintypes.HANDLE(-1).value
+
+    class DCB(ctypes.Structure):
+        _fields_ = [
+            ("DCBlength", wintypes.DWORD),
+            ("BaudRate", wintypes.DWORD),
+            ("fBits", wintypes.DWORD),
+            ("wReserved", wintypes.WORD),
+            ("XonLim", wintypes.WORD),
+            ("XoffLim", wintypes.WORD),
+            ("ByteSize", wintypes.BYTE),
+            ("Parity", wintypes.BYTE),
+            ("StopBits", wintypes.BYTE),
+            ("XonChar", ctypes.c_char),
+            ("XoffChar", ctypes.c_char),
+            ("ErrorChar", ctypes.c_char),
+            ("EofChar", ctypes.c_char),
+            ("EvtChar", ctypes.c_char),
+            ("wReserved1", wintypes.WORD),
+        ]
+
+    class COMMTIMEOUTS(ctypes.Structure):
+        _fields_ = [
+            ("ReadIntervalTimeout", wintypes.DWORD),
+            ("ReadTotalTimeoutMultiplier", wintypes.DWORD),
+            ("ReadTotalTimeoutConstant", wintypes.DWORD),
+            ("WriteTotalTimeoutMultiplier", wintypes.DWORD),
+            ("WriteTotalTimeoutConstant", wintypes.DWORD),
+        ]
+
+    dev_path = rf"\\.\{port}" if not port.startswith("\\\\.\\") else port
+
+    handle = kernel32.CreateFileW(dev_path, GENERIC_READ | GENERIC_WRITE, 0, None, OPEN_EXISTING, 0, None)
+    if handle == INVALID_HANDLE_VALUE:
+        err = ctypes.get_last_error()
+        raise OSError(f"无法打开串口 {port} (Win32 error {err})，请检查是否被其他串口软件占用")
+
+    try:
+        dcb = DCB()
+        dcb.DCBlength = ctypes.sizeof(DCB)
+        if not kernel32.GetCommState(handle, ctypes.byref(dcb)):
+            raise OSError(f"GetCommState 失败 (error {ctypes.get_last_error()})")
+        dcb.BaudRate = 115200
+        dcb.ByteSize = 8
+        dcb.Parity = 0
+        dcb.StopBits = 0
+        if not kernel32.SetCommState(handle, ctypes.byref(dcb)):
+            raise OSError(f"SetCommState 失败 (error {ctypes.get_last_error()})")
+
+        timeouts = COMMTIMEOUTS(50, 0, 500, 0, 5000)
+        kernel32.SetCommTimeouts(handle, ctypes.byref(timeouts))
+
+        token = "R1"
+        cmd = f"{token} sync; (sleep 1; reboot-bootloader) >/dev/null 2>&1 &\n".encode("ascii")
+        written = wintypes.DWORD(0)
+        if not kernel32.WriteFile(handle, cmd, len(cmd), ctypes.byref(written), None) or written.value != len(cmd):
+            raise OSError(f"串口写入失败 (error {ctypes.get_last_error()})")
+
+        deadline = time.monotonic() + timeout
+        buf = b""
+        started = False
+        read_buf = ctypes.create_string_buffer(4096)
+        nread = wintypes.DWORD(0)
+        while time.monotonic() < deadline:
+            ok = kernel32.ReadFile(handle, read_buf, 4096, ctypes.byref(nread), None)
+            if not ok:
+                break
+            if nread.value == 0:
+                continue
+            buf += read_buf.raw[: nread.value]
+            while b"\n" in buf:
+                raw_line, buf = buf.split(b"\n", 1)
+                line = raw_line.rstrip(b"\r")
+                if line == f"BEGIN {token}".encode():
+                    started = True
+                elif started and line.startswith(f"END {token} ".encode()):
+                    rc = int(line.split()[-1])
+                    if rc != 0:
+                        raise RuntimeError(f"平板串口返回非零状态码: {rc}")
+                    print("  [OK] 平板已确认接收重启命令，正在安全重启回 Bootloader Fastboot...")
+                    return
+        raise TimeoutError("等待平板串口应答超时（平板可能已直接重启，请检查 fastboot devices）")
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def send_reboot_posix(port: str, timeout: float = 20.0) -> None:
     import select
     import termios
     import tty
@@ -97,25 +218,17 @@ def wait_for_fastboot(timeout: int = 60) -> str | None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="通过安装器 USB 串口将卡住的平板优雅重启回 Fastboot")
-    parser.add_argument("--port", help="可选：手动指定串口设备路径（如 /dev/cu.usbmodemXXXX）")
+    parser = argparse.ArgumentParser(description="通过安装器 USB 串口将卡住的平板优雅重启回 Fastboot（Win/Mac/Linux 通用）")
+    parser.add_argument("--port", help="可选：手动指定串口设备路径（Windows 如 COM5，macOS 如 /dev/cu.usbmodemXXXX，Linux 如 /dev/ttyACM0）")
     parser.add_argument("--no-wait", action="store_true", help="发送命令后不等待 fastboot devices")
     args = parser.parse_args()
-
-    if platform.system() == "Windows":
-        sys.exit(
-            "Windows 暂不支持 POSIX termios 串口操作。\n"
-            "替代方法：长按 电源键 + 音量下键 持续 12–15 秒直到黑屏并震动/亮出 Fastboot 界面，"
-            "或使用 PuTTY / pyserial 连接设备管理器中的 USB 串行设备 (COMx, 115200) 发送：\n"
-            "  R1 sync; (sleep 1; reboot-bootloader) >/dev/null 2>&1 &"
-        )
 
     port = args.port
     if not port:
         ports = find_serial_ports()
         if not ports:
             sys.exit(
-                "[未找到串口] 未检测到 /dev/cu.usbmodem* 或 /dev/ttyACM*。\n"
+                "[未找到串口] 未检测到平板安装器 USB 串口（Windows: COMx / macOS: /dev/cu.usbmodem* / Linux: /dev/ttyACM*）。\n"
                 "请确认平板正停在 macOS 安装/更新界面并用支持数据传输的 USB-C 线直连电脑。"
             )
         if len(ports) > 1:
@@ -123,13 +236,16 @@ def main() -> None:
         port = ports[0]
 
     print(f"使用串口: {port}")
-    send_reboot_bootloader(port)
+    if platform.system() == "Windows":
+        send_reboot_windows(port)
+    else:
+        send_reboot_posix(port)
 
     if not args.no_wait:
         serial = wait_for_fastboot()
         if serial:
             print(f"\n🎉 救援成功！平板已回到 Bootloader Fastboot（序列号: {serial}）")
-            print("现在可以运行 `python3 scripts/check_environment_and_device.py` 核对状态并重新启动安装器。")
+            print("现在可以运行 `python3 scripts/check_environment_and_device.py`（Windows 用 `python`）核对状态并重新启动安装器。")
         else:
             print("\n⚠️  暂未自动检测到 fastboot 设备，请手动运行 `fastboot devices` 确认。")
 

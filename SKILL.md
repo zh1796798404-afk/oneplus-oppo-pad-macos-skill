@@ -3,18 +3,22 @@ name: oneplus-oppo-pad-macos
 description: >-
   End-to-end guided Bootloader unlock, full cold backup, slot-B-to-slot-A recovery,
   and native macOS dual-boot/single-boot installation workflow for OnePlus Pad 2 Pro
-  (OPD2413) and OPPO Pad 4 Pro (OPD2409) using yzddmr6/onepluspad-2pro-macos across
-  macOS, Windows, and Linux hosts (no Windows PC required for Mac users). Use whenever
-  a user wants to prepare, unlock Bootloader, fix slot B, unpack SM8750 8E unlock tools
-  on Mac/Linux, install or upgrade native macOS on OnePlus Pad 2 Pro or OPPO Pad 4 Pro,
-  configure LAN proxy for fast 13 GB macOS download, rescue a stuck installer over USB
-  serial, or troubleshoot post-install issues (Apple Music DRM, mic noise, bypass charging,
+  (OPD2413) and OPPO Pad 4 Pro (OPD2409) using yzddmr6/onepluspad-2pro-macos. Fully
+  supports Windows, macOS, and Linux host computers (Windows USB/Fastboot driver &
+  firewall setup, plus pure-Python static unpacking so neither Windows nor Mac users
+  need to execute unknown .exe files). Use whenever a user wants to prepare, unlock
+  Bootloader, fix slot B, unpack SM8750 8E unlock tools on Windows/Mac/Linux, install
+  or upgrade native macOS on OnePlus Pad 2 Pro or OPPO Pad 4 Pro, configure LAN proxy
+  for fast 13 GB macOS download, rescue a stuck installer over USB serial, or
+  troubleshoot post-install issues (Apple Music DRM, mic noise, bypass charging,
   Android OTA warning, restoring stock Android).
 ---
 
 # 一加平板 2 Pro / OPPO Pad 4 Pro 原生 macOS 解锁与刷机全流程技能
 
-本技能指导 AI Agent 带领零基础用户安全、完整地完成 **一加平板 2 Pro（`OPD2413`）** 或 **OPPO Pad 4 Pro（`OPD2409`）** 的 **Bootloader 解锁 + 原厂黄金冷备份 + 原生 macOS（[yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos)）安装、升级与常见排障**，全面支持 **macOS / Windows / Linux** 宿主机（Mac 用户无需借 Windows 电脑，也无需运行任何 `.exe`）。
+本技能指导 AI Agent 带领零基础用户安全、完整地完成 **一加平板 2 Pro（`OPD2413`）** 或 **OPPO Pad 4 Pro（`OPD2409`）** 的 **Bootloader 解锁 + 原厂黄金冷备份 + 原生 macOS（[yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos)）安装、升级与常见排障**。
+
+> **全平台电脑通用**：**Windows 10/11、macOS（Apple Silicon / Intel）、Linux** 宿主机均完全支持！Windows 上命令用 `python`（或 `py -3`），macOS / Linux 用 `python3`，无需运行任何未知 `.exe`，统一通过纯 Python 安全脚本走完全程。
 
 ---
 
@@ -64,10 +68,12 @@ python3 scripts/check_environment_and_device.py
 ```
 
 * 若缺少 `adb` / `fastboot`：
+  - **Windows**：`winget install Google.PlatformTools`（或解压官方 Platform-Tools 加环境变量）；**务必提醒检查驱动**：如果开机能识别 `adb`，但进 Fastboot 后 `fastboot devices` 为空，打开「设备管理器 → 其他设备」查看带黄色感叹号的 `Android` 设备，通过「Windows 更新 → 高级选项 → 可选更新」安装 `Android Bootloader Interface` 或安装一加/OPPO 官方 USB 驱动。
   - **macOS**：`brew install --cask android-platform-tools`（或下载 Google Platform-Tools 解压加 PATH）。
-  - **Windows**：`winget install Google.PlatformTools`（同时提醒安装 OnePlus/OPPO USB 驱动，否则设备管理器里 Fastboot 可能显示黄色感叹号）。
   - **Linux**：`sudo apt install android-sdk-platform-tools`（并配置 udev 规则）。
-* 若本机有代理但检测局域网不可达：提醒用户在代理软件设置里打开 **「允许局域网连接 / Allow LAN」**，记下 `LAN_IP:PORT` 留到阶段 4 给平板 Wi-Fi 界面使用。
+* 若本机有代理但检测局域网不可达：
+  - 提醒用户在代理软件设置里打开 **「允许局域网连接 / Allow LAN」**；
+  - **Windows 用户额外检查**：在「设置 → 网络和 Internet → WLAN」将当前 Wi-Fi 设为 **「专用网络」**（避免 Windows 防火墙拦截入站代理端口），再复测 `LAN_IP:PORT`。
 
 ---
 
@@ -117,8 +123,9 @@ python3 scripts/check_environment_and_device.py
    - 若用户本机有代理，下载时给 `curl` 加上 `-x http://127.0.0.1:<PORT>` 并校对官方 `SHA256SUMS`；下载完毕确认文件非截断。
 2. **准备社区 SM8750（8E）解锁包与备选开源 APK**：
    - 引导用户按 [`references/unlock-and-backup.md`](./references/unlock-and-backup.md) 自行获取社区 SM8750（8E）解锁工具包（严禁使用 `8E5` / 骁龙 8 Elite Gen 5 解锁工具！），并可从 GitHub 官方 Releases 下载开源备选包 `Shizuku.apk`、`KernelSU-Next.apk`、`Oplus-Multi-Root.apk`（下载后一律做 ZIP 完整性检查，防止被代理截断）。
-   - **macOS / Linux / 不想运行 `.exe` 的 Windows 用户**：直接用内置纯 Python 静态解包器提取载荷，**绝不运行 `.exe`**：
+   - **Windows / macOS / Linux 全平台统一安全解包（推荐直接静态提取，绝不运行未知 `.exe`、也不怕 Windows 杀软误删或工具写死只认单机型）**：
      ```bash
+     # Windows PowerShell 用 python，macOS / Linux 用 python3
      python3 scripts/extract_unlock_exe.py /path/to/unlock_pack.exe --out ./work/8e-extracted
      ```
    - 脚本会自动提取 `abl_ubl.img`、`KernelSU.apk`、`base.apk`（Shark），自动校验 `abl_ubl.img` 的 ELF 头、精确 1 MiB 大小与 SM8750 特征，拦截损坏包或误下的 8E5 包。
