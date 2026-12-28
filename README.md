@@ -1,4 +1,4 @@
-# 一加平板 2 Pro / OPPO Pad 4 Pro 刷原生 macOS 全流程 Agent Skill
+# 一加平板 2 Pro / OPPO Pad 4 Pro 刷入 macOS 全流程 Agent Skill（支持 Windows / macOS / Linux 电脑）
 
 > **电脑系统全兼容：支持 Windows / macOS / Linux 电脑连接平板操作！**
 > （标题里的 `macOS` 指的是**刷进平板里的目标系统**，**不是**要求你必须用苹果电脑——不管你手里是 **Windows 电脑、MacBook 还是 Linux 电脑**，都能直接用这个 Skill！）

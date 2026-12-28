@@ -14,7 +14,7 @@ description: >-
   Android OTA warning, restoring stock Android).
 ---
 
-# 一加平板 2 Pro / OPPO Pad 4 Pro 原生 macOS 解锁与刷机全流程技能
+# 一加平板 2 Pro / OPPO Pad 4 Pro 刷入 macOS 全流程技能（支持 Windows / macOS / Linux 电脑）
 
 本技能指导 AI Agent 带领零基础用户安全、完整地完成 **一加平板 2 Pro（`OPD2413`）** 或 **OPPO Pad 4 Pro（`OPD2409`）** 的 **Bootloader 解锁 + 原厂黄金冷备份 + 原生 macOS（[yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos)）安装、升级与常见排障**。
 
