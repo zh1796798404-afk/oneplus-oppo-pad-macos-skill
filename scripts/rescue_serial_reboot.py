@@ -98,6 +98,45 @@ def send_reboot_windows(port: str, timeout: float = 20.0) -> None:
 
     dev_path = rf"\\.\{port}" if not port.startswith("\\\\.\\") else port
 
+    # IMPORTANT: declare Win64 prototypes explicitly. Without argtypes/restype,
+    # ctypes assumes c_int and truncates 64-bit HANDLEs, which both breaks real
+    # handles and makes the INVALID_HANDLE_VALUE check unreliable.
+    kernel32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+    ]
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    kernel32.GetCommState.argtypes = [wintypes.HANDLE, ctypes.POINTER(DCB)]
+    kernel32.GetCommState.restype = wintypes.BOOL
+    kernel32.SetCommState.argtypes = [wintypes.HANDLE, ctypes.POINTER(DCB)]
+    kernel32.SetCommState.restype = wintypes.BOOL
+    kernel32.SetCommTimeouts.argtypes = [wintypes.HANDLE, ctypes.POINTER(COMMTIMEOUTS)]
+    kernel32.SetCommTimeouts.restype = wintypes.BOOL
+    kernel32.WriteFile.argtypes = [
+        wintypes.HANDLE,
+        wintypes.LPCVOID,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+        wintypes.LPVOID,
+    ]
+    kernel32.WriteFile.restype = wintypes.BOOL
+    kernel32.ReadFile.argtypes = [
+        wintypes.HANDLE,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+        wintypes.LPVOID,
+    ]
+    kernel32.ReadFile.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+
+    # When restype is wintypes.HANDLE (c_void_p), failure is the all-ones pointer.
     handle = kernel32.CreateFileW(dev_path, GENERIC_READ | GENERIC_WRITE, 0, None, OPEN_EXISTING, 0, None)
     if handle == INVALID_HANDLE_VALUE:
         err = ctypes.get_last_error()
@@ -112,16 +151,19 @@ def send_reboot_windows(port: str, timeout: float = 20.0) -> None:
         dcb.ByteSize = 8
         dcb.Parity = 0
         dcb.StopBits = 0
+        dcb.fBits |= 1  # fBinary = TRUE
         if not kernel32.SetCommState(handle, ctypes.byref(dcb)):
             raise OSError(f"SetCommState 失败 (error {ctypes.get_last_error()})")
 
         timeouts = COMMTIMEOUTS(50, 0, 500, 0, 5000)
-        kernel32.SetCommTimeouts(handle, ctypes.byref(timeouts))
+        if not kernel32.SetCommTimeouts(handle, ctypes.byref(timeouts)):
+            raise OSError(f"SetCommTimeouts 失败 (error {ctypes.get_last_error()})")
 
         token = "R1"
         cmd = f"{token} sync; (sleep 1; reboot-bootloader) >/dev/null 2>&1 &\n".encode("ascii")
+        cmd_buf = ctypes.create_string_buffer(cmd, len(cmd))
         written = wintypes.DWORD(0)
-        if not kernel32.WriteFile(handle, cmd, len(cmd), ctypes.byref(written), None) or written.value != len(cmd):
+        if not kernel32.WriteFile(handle, cmd_buf, len(cmd), ctypes.byref(written), None) or written.value != len(cmd):
             raise OSError(f"串口写入失败 (error {ctypes.get_last_error()})")
 
         deadline = time.monotonic() + timeout
@@ -183,7 +225,14 @@ def send_reboot_posix(port: str, timeout: float = 20.0) -> None:
                 raise TimeoutError("等待平板串口应答超时（平板可能已直接重启，请检查 fastboot devices）")
             if not select.select([fd], [], [], remaining)[0]:
                 continue
-            chunk = os.read(fd, 4096)
+            try:
+                chunk = os.read(fd, 4096)
+            except BlockingIOError:
+                continue
+            except OSError as exc:
+                raise TimeoutError(
+                    "读取串口时设备断开（平板可能已直接重启，请检查 fastboot devices）"
+                ) from exc
             if not chunk:
                 break
             buf += chunk
@@ -221,6 +270,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="通过安装器 USB 串口将卡住的平板优雅重启回 Fastboot（Win/Mac/Linux 通用）")
     parser.add_argument("--port", help="可选：手动指定串口设备路径（Windows 如 COM5，macOS 如 /dev/cu.usbmodemXXXX，Linux 如 /dev/ttyACM0）")
     parser.add_argument("--no-wait", action="store_true", help="发送命令后不等待 fastboot devices")
+    parser.add_argument("--yes", action="store_true", help="确认串口设备确为平板安装器，跳过交互确认（人工核对过时使用）")
     args = parser.parse_args()
 
     port = args.port
@@ -236,6 +286,15 @@ def main() -> None:
         port = ports[0]
 
     print(f"使用串口: {port}")
+    if not args.yes:
+        print("⚠️  该操作会向此串口写入命令并重启设备；请先确认它不是手机、手环、调试器或其他 USB 串口设备。")
+        try:
+            answer = input(f"确认 {port} 就是平板正在运行的 macOS 安装器串口？[y/N]: ").strip().lower()
+        except EOFError:
+            answer = ""
+        if answer not in ("y", "yes"):
+            print("[取消] 未发送任何数据。")
+            return 1
     if platform.system() == "Windows":
         send_reboot_windows(port)
     else:
@@ -248,7 +307,12 @@ def main() -> None:
             print("现在可以运行 `python3 scripts/check_environment_and_device.py`（Windows 用 `python`）核对状态并重新启动安装器。")
         else:
             print("\n⚠️  暂未自动检测到 fastboot 设备，请手动运行 `fastboot devices` 确认。")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        sys.exit(main())
+    except (OSError, TimeoutError, RuntimeError) as exc:
+        print(f"\n❌ [串口救援失败] {exc}", file=sys.stderr)
+        sys.exit(1)

@@ -39,8 +39,9 @@ python3 scripts/extract_unlock_exe.py /path/to/欧加真8E解锁文件.exe --out
 脚本会：
 1. 以只读二进制方式解析 PyInstaller CArchive（或 `.zip`）；
 2. 自动提取 `abl_ubl.img`、`KernelSU.apk`、`base.apk`（Shark）；
-3. 校验 `abl_ubl.img` 必须满足：精确 `1,048,576` 字节（1 MiB）、合法 `\x7fELF` 头、不含 8E5/SM8850 特征，并核对社区广泛验证的 SM8750 工程 ABL SHA-256（不一致时脚本只给警告；随后 `cold_backup_and_flash_abl.py` 默认拒绝非基准哈希，除非显式加 `--allow-custom-abl-sha256`）；
-4. 对每个提取出的 `.apk` 运行 `zipfile.testzip()` 确保无损坏。
+3. 校验 `abl_ubl.img` 必须满足：精确 `1,048,576` 字节（1 MiB）、合法 32 位小端 ARM ELF 可执行文件、不含 8E5/SM8850 特征，并核对社区广泛验证的 SM8750 工程 ABL SHA-256。哈希不匹配默认视为失败、非零退出；只有显式加 `--allow-custom-abl-sha256` 才会放行自定义镜像，且随后 `cold_backup_and_flash_abl.py` 仍需再次显式加同名开关；
+4. 必须同时提取出 `KernelSU.apk` 与 `base.apk`（或 `Shark.apk`），并对每个 `.apk` 运行 `zipfile.testzip()`；缺文件或 CRC 失败即失败；
+5. 归档单文件/总量有上限，畸形或超大条目会被拒绝。
 
 ---
 
@@ -74,14 +75,18 @@ python3 scripts/cold_backup_and_flash_abl.py \
 4. **不要给安卓刷永久 Root**：
    * 千万不要在 KernelSU 里点「安装 / 修补 `init_boot`」去装永久 Root！我们的临时 Root 仅用于当前会话导出冷备份和刷 `abl_a/b`，重启后原厂安卓依然干干净净。
 5. **永久保留 `--backup-dir` 黄金冷备份**：
-   * 脚本会在刷写任何字节之前，先把以下关键分区全部只读拉回电脑并写好 `BACKUP-SHA256SUMS.txt`：
+   * 脚本会在刷写任何字节之前，先把设备上实际存在的以下关键分区全部只读拉回电脑，并对每个文件核对“设备端远程备份 SHA-256 == 本地拉取文件 SHA-256”，随后写 `BACKUP-SHA256SUMS.txt`、`backup-manifest.json`：
      - `stock_abl_a.img`、`stock_abl_b.img`（原厂引导，误升 ColorOS 17 或回锁救命用）
      - `stock_persist.img`（单机出厂传感器/无线/DRM 校准，丢了不可再生！）
-     - `stock_ocdt.img`、`stock_engineering_cdt.img`（如存在）
-     - `stock_boot_a.img`、`stock_init_boot_a.img`、`stock_vendor_boot_a.img`、`stock_vbmeta*.img`、`stock_dtbo_a.img`
+     - `stock_ocdt.img`、`stock_engineering_cdt*.img`
+     - A/B 两套 `stock_boot_*.img`、`stock_init_boot_*.img`、`stock_vendor_boot_*.img`、`stock_dtbo_*.img` 以及全部 `stock_vbmeta*.img`
+   * **任一分区缺失/读取失败/拉取失败/哈希缺失或不一致都会立即中止，不会继续确认刷写**。本地备份目录权限 700、文件 600；设备端 `abl_*.bak` 在拉取后收回 600 权限，仅保留到双槽事务闭环。
    * 提醒用户把这个时间戳文件夹长期留存或传到个人网盘加密备份，**绝不公开分享**（含单机校准信息）。
-6. **解锁确认与重启进安卓向导怎么办？**
+6. **写入容量与回滚**：
+   * 写入前脚本会经 `blockdev --getsize64`（失败则读 sysfs 扇区数）确认 `abl_a/b` 实际容量都恰为 `1,048,576` 字节；不匹配/读不到即拒绝写入。
+   * 双槽写入任一步失败、回读哈希缺失或不一致、异常/中断，都会自动恢复 **abl_a 与 abl_b 两槽**并逐槽回读整分区哈希核对原厂备份；还原也失败时会保留设备端备份并打印人工恢复命令。
+7. **解锁确认与重启进安卓向导怎么办？**
    * 执行 `fastboot flashing unlock` 后，平板弹出英文解锁确认画面：**按两下音量下键选中 `UNLOCK THE BOOTLOADER`，再按一下电源键确认**。
    * 确认后平板会清盘并可能重启进入安卓开机向导（或反复提示 5 秒警告进向导）：
-     - 如果长按「电源键 + 音量下键 10 秒」仍然进了安卓开机向导：别纠结盲按组合键，**直接一路快速跳过安卓开机向导进入桌面**（不用连网、不用登录账号）→ 再次连点 7 次版本号开 USB 调试 → 插上数据线让电脑执行 `adb reboot bootloader`，100% 稳进真正的 Bootloader Fastboot！
+     - 如果长按「电源键 + 音量下键 10 秒」仍然进了安卓开机向导：别纠结盲按组合键，**直接一路快速跳过安卓开机向导进入桌面**（不用连网、不用登录账号）→ 再次连点 7 次版本号开 USB 调试；若 `adb -s <序列号> shell getprop ro.boot.flash.locked` 返回 `0`，说明已解锁（脚本此时也会回读确认）→ 再执行 `adb reboot bootloader` 稳进真正的 Bootloader Fastboot！
      - 进了 Fastboot 后立刻用体检脚本核对 `is-userspace: no`、`current-slot: a`、`unlocked: yes`。

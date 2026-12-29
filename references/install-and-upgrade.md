@@ -6,23 +6,23 @@
 
 ## 一、获取并校验官方 `installer.img`
 
-推荐直接运行内置脚本一键下载最新版 `installer.img` 并自动核对官方 **`PREBUILT-SHA256SUMS`**：
+推荐直接运行内置脚本下载并校验 `installer.img` 与官方 **`PREBUILT-SHA256SUMS`**。脚本钉住已核验的版本/大小/SHA-256（当前 `v1.0.1`）；缺少清单、哈希不符、任一资产失败都会非零退出。成功后提供固定入口 `./work/installer.img`（同级有 `PREBUILT-SHA256SUMS`），并保留 `./work/installer/<tag>/installer.img`：
 ```bash
 # Windows 用 python，macOS / Linux 用 python3
 python3 scripts/fetch_official_assets.py --out ./work --installer-only
 ```
 
+若上游发布未钉住的新 release，脚本默认拒绝；确认新版本可信后才显式追加 `--allow-unpinned-assets`，并阅读 `work/download-manifest.json` 中的 `pinned`/`sha256` 字段。
+
 若手动下载：
 1. 访问官方最新 Release：https://github.com/yzddmr6/onepluspad-2pro-macos/releases/latest
 2. 下载 **`installer.img`**（约 96 MiB）和 **`PREBUILT-SHA256SUMS`**。
    * `v1.0.0` 起同一个 `installer.img` 自动根据分区表识别 **一加平板 2 Pro（`OPD2413`）**、**OPPO Pad 4 Pro（`OPD2409`）** 与 **OnePlus Pad 3（`OPD2415`）**，支持 8/12/16 GB 内存与 256/512 GB 存储。
-3. 核对 SHA-256（与 `PREBUILT-SHA256SUMS` 中 `installer.img` 一行比对）：
+3. 把 `installer.img` 与 `PREBUILT-SHA256SUMS` 放在同一目录，交给体检脚本验证（或直接用 `--expected-sha256` 传可信哈希）：
    ```bash
-   # macOS / Linux
-   shasum -a 256 installer.img
-   # Windows PowerShell
-   Get-FileHash .\installer.img -Algorithm SHA256
+   python3 scripts/check_environment_and_device.py --installer ./你的目录/installer.img
    ```
+   仅当 SHA-256 与清单/钉住值一致时才会显示校验通过；只打印哈希不算验证。
 
 ---
 
@@ -31,21 +31,22 @@ python3 scripts/fetch_official_assets.py --out ./work --installer-only
 让平板进入 **Bootloader Fastboot** 并连上电脑，运行：
 
 ```bash
-python3 scripts/check_environment_and_device.py --installer /path/to/installer.img
+python3 scripts/check_environment_and_device.py --installer ./work/installer.img
 ```
 
-必须同时满足：
+**退出码必须为 0**（脚本汇总“阻断项”；非零时不要继续）。installer 必须通过 SHA-256 验证；Fastboot 三个变量必须被精确解析并满足：
 | 检查项 | 必须结果 | 若不对怎么处理 |
 | --- | --- | --- |
 | `is-userspace` | **`no`** | 若是 `yes`（在 `fastbootd`），先跑 `fastboot -s <SERIAL> reboot bootloader` 再查；如果一闪弹回安卓，立刻停止并排查引导是否异常 |
-| `current-slot` | **`a`** | 未装过 macOS 时若为 `b`，必须回 [`slot-b-to-slot-a.md`](./slot-b-to-slot-a.md) 走全量包切回 A 槽 |
+| `current-slot` | **`a`** | 未装过 macOS 时若为 `b`，必须回 [`slot-b-to-slot-a.md`](./slot-b-to-slot-a.md) 走全量包切回 A 槽；空值/读取失败同样阻断 |
 | `unlocked` | **`yes`** | 若为 `no`，回到阶段 3 完成 Bootloader 解锁 |
 
 校验全绿后，执行**唯一一条电脑命令**（仅临时把安装环境加载到平板内存，不直接改写分区）：
 
 ```bash
-fastboot -s <SERIAL> boot /path/to/installer.img
+fastboot -s <SERIAL> boot ./work/installer.img
 ```
+仅当上一步退出码为 0 时才执行；若只打印“可执行命令”而脚本本身非零退出，说明存在其它阻断项，禁止启动。
 
 ---
 
@@ -81,9 +82,9 @@ fastboot -s <SERIAL> boot /path/to/installer.img
 * 用数据线把平板连回电脑，运行本技能内置串口救援脚本（Win/Mac/Linux 全原生支持）：
   ```bash
   # Windows 用 python，macOS / Linux 用 python3
-  python3 scripts/rescue_serial_reboot.py
-  ```
-* 脚本会优雅下发 `sync` 并让平板自动重启回 Bootloader Fastboot，然后直接再 `fastboot boot` 新版 `installer.img`，在 Wi-Fi 屏补填局域网代理即可满速完成升级。
+   python3 scripts/rescue_serial_reboot.py
+   ```
+* 发送前脚本会列出串口并要求确认它确实是平板安装器（人工核对后可用 `--yes` 跳过交互）；它不会盲目向任意 USB 串口写命令。确认后脚本优雅下发 `sync` 并让平板自动重启回 Bootloader Fastboot，然后用已验证的 `./work/installer.img` 再 `fastboot boot`，在 Wi-Fi 屏补填局域网代理即可满速完成升级。
 
 ### 情况 C：代理明明填对了、进度停在 40% 或 60% 但速度掉成 `0 KB`（真实高频坑！）
 * **典型原因（90% 是这两条之一）**：

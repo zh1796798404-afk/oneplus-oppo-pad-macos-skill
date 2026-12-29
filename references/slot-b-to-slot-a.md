@@ -26,13 +26,18 @@
 ### 第 3 步：必须校验全量包完整性（避开“伪 MD5 文件名”坑！）
 > **常见误区**：OPPO / 一加官方全量包文件名常常是一串 32 位十六进制字符（如 `c2a594cf...zip`），这其实是**服务器下载 UUID，并不是文件的 MD5**！直接算整包 MD5 对不上会让人误以为下坏了。
 
-正确校验方式是核对压缩包内部 `payload_properties.txt` 中记载的 `FILE_HASH` 与 `payload.bin` 真实 SHA-256：
+正确校验方式是用脚本同时做两层检查：**metadata 硬门禁**（机型/版本/包类型/非 ColorOS 17）+ **payload.bin 完整性**（包内 `payload_properties.txt` 的 `FILE_HASH`、`FILE_SIZE` 与 CRC）。注意包内哈希只能证明“包内自洽”，不能证明来源是官方：
 
 ```bash
-python3 scripts/verify_ota_payload.py /path/to/full_ota.zip
+python3 scripts/verify_ota_payload.py /path/to/full_ota.zip \
+  --device OPD2409 \
+  --expect-build "OPD2409_16.0.10.600(CN01)"
 ```
 
-看到 `✅ 校验通过：payload.bin 真实 SHA-256 与官方清单完全一致` 才继续推送。
+* `--device` 必须是当前平板型号（`OPD2413` 或 `OPD2409`）；`--expect-build` 必须填当前系统的完整版本号（体检脚本会打印）。
+* **退出码 0**：若同时传了 `--expected-sha256 <64位十六进制>`，表示与独立可信渠道的哈希一致并已完成来源认证；若传了 `--accept-unauthenticated-source`，只代表你确认来源可信并接受“仅包内自洽、未认证来源”。
+* **退出码 3**：包内完整性通过，但没提供外部可信哈希、也未显式接受未认证来源——脚本会停止并明确提示，**不要把它当官方正品已认证**。
+* **退出码 1**：metadata 缺失、非 AB、机型/版本不匹配、声明增量、ColorOS 17+，或 payload 大小/CRC/SHA-256 不一致——严禁推送/安装。
 
 ### 第 4 步：推送全量包到平板内部存储根目录
 连上 USB 数据线并确认 `adb devices` 在线后，直接推到 `/sdcard/`：

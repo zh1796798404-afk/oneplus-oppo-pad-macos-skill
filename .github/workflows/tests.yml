@@ -1,0 +1,28 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unittest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.9", "3.12"]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile all scripts
+        run: python -m py_compile scripts/pad_common.py scripts/check_environment_and_device.py scripts/fetch_official_assets.py scripts/extract_unlock_exe.py scripts/cold_backup_and_flash_abl.py scripts/verify_ota_payload.py scripts/rescue_serial_reboot.py
+      - name: Run unit tests (no device required)
+        run: python -m unittest discover -s tests -v

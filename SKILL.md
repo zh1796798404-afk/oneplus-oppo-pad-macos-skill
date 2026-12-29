@@ -3,8 +3,9 @@ name: oneplus-oppo-pad-macos
 description: >-
   End-to-end guided Bootloader unlock, full cold backup, slot-B-to-slot-A recovery,
   and native macOS dual-boot/single-boot installation workflow for OnePlus Pad 2 Pro
-  (OPD2413) and OPPO Pad 4 Pro (OPD2409) using yzddmr6/onepluspad-2pro-macos. Fully
-  supports Windows, macOS, and Linux host computers (Windows USB/Fastboot driver &
+  (OPD2413) and OPPO Pad 4 Pro (OPD2409) using yzddmr6/onepluspad-2pro-macos. Supports
+  Windows, macOS, and Linux host tooling with fail-closed checks (developed on macOS;
+  cross-platform logic is unit-tested, hardware paths still need per-device validation; Windows USB/Fastboot driver &
   firewall setup, plus pure-Python static unpacking so neither Windows nor Mac users
   need to execute unknown .exe files). Use whenever a user wants to prepare, unlock
   Bootloader, fix slot B, unpack SM8750 8E unlock tools (or reuse the extracted payloads
@@ -19,7 +20,7 @@ description: >-
 
 本技能指导 AI Agent 带领零基础用户安全、完整地完成 **一加平板 2 Pro（`OPD2413`）** 或 **OPPO Pad 4 Pro（`OPD2409`）** 的 **Bootloader 解锁 + 原厂黄金冷备份 + 原生 macOS（[yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos)）安装、升级与常见排障**。
 
-> **全平台电脑通用**：**Windows 10/11、macOS（Apple Silicon / Intel）、Linux** 宿主机均完全支持！Windows 上命令用 `python`（或 `py -3`），macOS / Linux 用 `python3`，无需运行任何未知 `.exe`，统一通过纯 Python 安全脚本走完全程。
+> **全平台电脑支持**：**Windows 10/11、macOS（Apple Silicon / Intel）、Linux** 均可使用本套纯 Python 脚本。当前版本在 Apple Silicon macOS 上实测开发；Windows / Linux 的逻辑有跨平台单测覆盖，但真机刷写与串口救援仍需按你的系统/线材/机型回归验证。Windows 上命令用 `python`（或 `py -3`），macOS / Linux 用 `python3`，无需运行任何未知 `.exe`。
 
 ---
 
@@ -29,7 +30,7 @@ description: >-
 2. **绝不直接 `fastboot --set-active=a` 强切槽位**：未装过 macOS 时若检测到 `current-slot: b`（`ro.boot.slot_suffix=_b`），必须通过原厂 Android「本地安装」刷一次**同版本完整全量包**自然切回 A 槽（详读 [`references/slot-b-to-slot-a.md`](./references/slot-b-to-slot-a.md)）。
 3. **绝不混用 8E5（SM8850）解锁包**：一加平板 2 Pro 与 OPPO Pad 4 Pro 均为**骁龙 8 至尊版（SM8750 / 8E）**，刷入 8E5 的 `abl` 会直接变砖。必须用本技能脚本核对 ELF 头、精确 1 MiB 大小与 SM8750 特征。
 4. **绝不跳过冷备份、绝不擦除 `boot_a` / `ocdt` / `persist`**：
-   - 写入 `abl_a`/`abl_b` 前必须先完整只读备份原厂 `abl_a`、`abl_b`、`persist`、`ocdt`、`engineering_cdt`、`boot_a`、`init_boot_a`、`vendor_boot_a`、`vbmeta*`、`dtbo_a` 到电脑并生成 `BACKUP-SHA256SUMS.txt`；提醒用户**永久保留备份目录**。
+   - 写入 `abl_a`/`abl_b` 前必须先完整只读备份设备上所有存在的关键分区：`abl_a/b`、`persist`、`ocdt`、`engineering_cdt*`、A/B 两套 `boot`/`init_boot`/`vendor_boot`/`dtbo`、全部 `vbmeta*`，生成 `BACKUP-SHA256SUMS.txt` 与 `backup-manifest.json`；每个文件必须与设备端哈希一致，**任一必需分区缺失或任一备份失败即中止，不允许继续刷写**。提醒用户**永久保留备份目录**。
    - **严禁运行 `fastboot erase boot_a`**（这台平板的 ABL 在 `boot_a` 缺少 AVB 尾部时会拒绝 `fastboot boot`，报 `Load Error`）。
    - **严禁在 `fastbootd`（`is-userspace: yes`）下执行 `fastboot boot installer.img`**。
 5. **不给安卓刷永久 Root**：临时提权仅用于在当前会话刷写工程 `abl` 与导出冷备份，不要给原厂 Android 刷永久 KernelSU `init_boot` 修补镜像。
@@ -108,8 +109,12 @@ python3 scripts/check_environment_and_device.py
 1. 获取与当前平板**精确版本号一致**的官方完整全量包 `.zip`（通过紫罗兰工具箱 / 社区固件库）。
 2. **必须校验全量包完整性**（注意：OPPO/一加官方 OTA 文件名里的 32 位十六进制串是服务器 UUID，不是文件 MD5！必须用脚本核对内部 `payload.bin` 的真实 SHA-256）：
    ```bash
-   python3 scripts/verify_ota_payload.py /path/to/full_ota.zip
+   python3 scripts/verify_ota_payload.py /path/to/full_ota.zip \
+     --device OPD2409 \
+     --expect-build "OPD2409_16.0.10.600(CN01)"
    ```
+   - `--device` 必须是 `OPD2413` 或 `OPD2409`；`--expect-build` 填体检脚本打印的当前平板完整版本号。metadata 缺失、非 AB、机型/版本不匹配、声明增量或 ColorOS 17 一律 exit 1 硬拦截。
+   - 退出码 **0** 才可继续；**3** 表示“仅包内自洽、来源未认证”：若从独立可信渠道拿到了官方 `payload.bin` 的 SHA-256，追加 `--expected-sha256 <64位十六进制>` 做来源认证；只有确认下载来源本身就是可信官方渠道、仅需防截断时才可显式追加 `--accept-unauthenticated-source`。不要把包内自洽说成“官方正品已认证”。
 3. 推送到平板 `/sdcard/` → **若「本地安装」变灰**：先关闭平板 Wi-Fi，再清除「软件更新」应用数据即可恢复可点击。
 4. 通过「本地安装」刷入并重启 → 再次运行 `check_environment_and_device.py` 确认活动槽已变为 **`_a`**。
 
@@ -120,12 +125,15 @@ python3 scripts/check_environment_and_device.py
 进入本阶段前，读取 [`references/unlock-and-backup.md`](./references/unlock-and-backup.md)。
 
 1. **一键拉取并校验官方最新版 `installer.img` 与开源备选 APK**：
-   直接运行内置脚本，自动从官方 Releases 拉取 `yzddmr6/onepluspad-2pro-macos` 最新 `installer.img`（自动核对 **`PREBUILT-SHA256SUMS`**）以及开源 `Shizuku.apk`、`KernelSU-Next.apk`、`Oplus-Multi-Root.apk`（自动做字节数与 ZIP 完整校验）：
+   直接运行内置脚本，从官方 Releases 拉取 `yzddmr6/onepluspad-2pro-macos` 的 `installer.img` 与 `PREBUILT-SHA256SUMS`，以及开源 `Shizuku.apk`、`KernelSU-Next.apk`、`Oplus-Multi-Root.apk`。脚本默认 **fail-closed**：只接受仓库钉住的已验证版本/资产大小/SHA-256（installer 当前为 `v1.0.1`），并校验 ZIP/CRC，结果写入 `work/download-manifest.json`：
    ```bash
    # Windows 用 python，macOS / Linux 用 python3
    python3 scripts/fetch_official_assets.py --out ./work
    ```
    *(若代理未被自动识别，显式追加 `--proxy http://127.0.0.1:<PORT>`；`v1.0.0+` 使用同一个 `installer.img` 自动识别 `OPD2413` / `OPD2409` / `OPD2415`。)*
+   - 任一资产失败、缺少校验清单或哈希不匹配，脚本非零退出，不得把“准备完成”当作已成功。
+   - 上游若发布了未钉住的新 release，脚本会拒绝而不是自动信任；只有人工确认新版本可信后才可显式加 `--allow-unpinned-assets`（冷备份脚本对未钉住的 APK 还会要求 `--allow-unverified-apks`）。
+   - 成功后固定入口是 `./work/installer.img`（同级带 `PREBUILT-SHA256SUMS`），也保留 `./work/installer/<tag>/installer.img` 版本化副本。
 2. **准备并校验社区 SM8750（8E）解锁载荷（仓库已内置，可直接用）**：
    - 本仓库 [`assets/8e-extracted/`](./assets/8e-extracted/) 已随附从社区解锁包静态提取、未经修改的 `abl_ubl.img`、`KernelSU.apk`、`base.apk`（Shark 2.6.26）。它们属于第三方二进制，不在仓库 MIT 许可内；来源说明、APK 包名与签名证书指纹见 [`assets/8e-extracted/PROVENANCE.md`](./assets/8e-extracted/PROVENANCE.md)，SHA-256 见 [`assets/8e-extracted/SHA256SUMS.txt`](./assets/8e-extracted/SHA256SUMS.txt)。
    - 使用内置载荷前先核对哈希（macOS / Linux 在仓库根目录执行；Windows 用 `certutil -hashfile <文件> SHA256` 对照清单）：
@@ -139,7 +147,7 @@ python3 scripts/check_environment_and_device.py
      # Windows PowerShell 用 python，macOS / Linux 用 python3
      python3 scripts/extract_unlock_exe.py /path/to/unlock_pack.exe --out ./work/8e-extracted
      ```
-   - 脚本会自动提取 `abl_ubl.img`、`KernelSU.apk`、`base.apk`（Shark），自动校验 `abl_ubl.img` 的 ELF 头、精确 1 MiB 大小与 SM8750 特征，拦截损坏包或误下的 8E5 包。
+   - 脚本会静态提取 `abl_ubl.img`、`KernelSU.apk`、`base.apk`（Shark），要求 ABL 为精确 1 MiB 的 ARM32 ELF、三件套齐全、APK ZIP/CRC 完整，并且 SHA-256 必须匹配已知 SM8750 基准；未知哈希默认**非零退出**，只有显式 `--allow-custom-abl-sha256` 才放行（刷写脚本仍需再次显式放行）。8E5 特征/损坏包/缺文件一律失败。
 
 ---
 
@@ -154,13 +162,13 @@ python3 scripts/cold_backup_and_flash_abl.py \
   --extra-apk-dir ./work/backup-apk
 ```
 
-脚本严格按安全顺序执行（每一步破坏性操作前都会要求确认）：
-1. 核对机型白名单（`OPD2413` / `OPD2409`）、A 槽状态与 OEM 解锁开关。
+脚本严格按安全顺序执行（所有门禁 fail-closed，每一步破坏性操作前都会要求确认）：
+1. 核对主型号属性与所有其它型号属性（只允许 `OPD2413` / `OPD2409` 且不得冲突）、共享版本门禁（仅 Android/ColorOS 15、16；空值/未知/17+ 一律中止）、槽位必须精确 `_a`（空值/未知也中止）与 OEM 解锁开关。
 2. 自动安装 `KernelSU` → `Shizuku`（并通过 USB ADB 尝试一键免配对激活 Shizuku）→ `Shark (base.apk)`。
 3. 引导用户在平板 Shark 点「一键越狱」获取临时 Root（**实测关键坑**：第一次常报 `exit=13 / KernelSU module not loaded`，不要慌，按 Shark 说明再点一次即可加载成功）→ 打开 KernelSU「超级用户」给 `Shell (com.android.shell)` 授 Root。
-4. **先做全只读黄金冷备份**：将 `abl_a`、`abl_b`、`persist`、`ocdt`、`engineering_cdt`、`boot_a`、`init_boot_a`、`vendor_boot_a`、`vbmeta*`、`dtbo_a` 与设备属性、SHA-256 清单导出至 `--backup-dir`。
-5. 将校验通过的 `abl_ubl.img` 写入 `abl_a` 和 `abl_b` 双槽 → 立即 `sync` 并回读验证 SHA-256（若不一致自动用原厂备份还原并中止！）。
-6. 重启进入 Bootloader Fastboot → 核对 `is-userspace: no` → 执行 `fastboot flashing unlock` → 提示用户在平板屏幕按 **两下音量下键选中 Unlock，再按一下电源键确认**。
+4. **先做全只读黄金冷备份**：将上述所有实际存在的关键分区与设备属性导出至 `--backup-dir`（目录 700、文件 600）。每个分区 `dd → adb pull → 设备端 sha256sum == 本地 SHA-256` 才通过；任一必需分区缺失、读取/拉取失败、哈希缺失或不一致 → 立即中止，不进入刷写。
+5. 写入前核对 `abl_a`、`abl_b` 真实分区容量必须都精确等于 1 MiB，并把已校验的 `abl_ubl.img` 推送到设备后再次核对设备端载荷 SHA-256。随后事务刷写双槽：每槽写入后立即 `sync` 并回读整分区 SHA-256。任一步失败、哈希缺失或不一致、异常/中断 → **自动恢复两个槽**，逐槽回读并核对整分区哈希等于原厂备份后才报告回滚成功；若还原也失败则保留设备端 `/data/local/tmp/abl_*.bak` 并打印人工恢复命令，不会谎称已还原。
+6. 重启后只接受与 ADB **同一序列号**的 Fastboot 设备 → 精确解析 `is-userspace: no`、`current-slot: a`、`unlocked` → 执行 `fastboot flashing unlock` → 提示用户在平板屏幕按 **两下音量下键选中 Unlock，再按一下电源键确认**。只有命令退出码为 0 且回读到 `unlocked: yes`（Fastboot，或已重启进 Android 时 `ro.boot.flash.locked=0` 且 `slot_suffix=_a`）才报告解锁成功；等待超时/无法确认按未成功处理并让用户复检。
 
 > **重要防踩坑提醒**：解完 BL 锁后，如果平板自动重启进了安卓开机向导，**不要慌**；若进向导或发现按按键 5 秒后又回到向导，参考 [`references/unlock-and-backup.md`](./references/unlock-and-backup.md) 跳过向导打开 USB 调试并用 `adb reboot bootloader` 稳稳进入 Bootloader Fastboot。
 
@@ -174,13 +182,14 @@ python3 scripts/cold_backup_and_flash_abl.py \
    ```bash
    python3 scripts/check_environment_and_device.py --installer ./work/installer.img
    ```
-   必须全部满足：
+   脚本退出码必须为 **0**（无阻断项）。它会先核对 `installer.img` 的 SHA-256 与同级 `PREBUILT-SHA256SUMS` / 仓库钉住值；未通过或缺少清单时不会给出可执行的 `fastboot boot` 命令。同时必须全部满足：
    - `is-userspace: no`（若为 `yes`，先 `fastboot -s <SERIAL> reboot bootloader` 再查；一闪退回安卓则立刻停止排查）
    - `current-slot: a`
    - `unlocked: yes`
-2. 仅执行一条非写入启动命令，把安装环境加载到平板内存：
+   三项任一缺失/读取失败/不为精确期望值，或存在其它阻断项，都必须停止，不得把空输出当好结果。
+2. 仅执行一条非写入启动命令，把安装环境加载到平板内存（仅当上一步 exit 0 且已核验 `./work/installer.img`）：
    ```bash
-   fastboot -s <SERIAL> boot /path/to/installer.img
+   fastboot -s <SERIAL> boot ./work/installer.img
    ```
 3. 平板亮起触控安装界面后，引导用户：
    - **拔掉电脑数据线，插上原装大功率充电器**（确保全程供电不中途断电）；
