@@ -16,11 +16,14 @@
   - 若下载的压缩包里同时有「一加 pad2pro 专用」「欧加真 8E 解锁文件」「8E5 解锁」，**立刻删掉 `8E5` 目录**，只留 SM8750（8E）文件。
   - 实测中，部分「一加 pad2pro 专用.exe」脚本逻辑写死了只认 `OPD2413`，会拒绝 `OPD2409`，但两者内嵌的 SM8750 工程 `abl_ubl.img` 字节级一致——使用本 Skill 的静态解包器 + `cold_backup_and_flash_abl.py` 可安全统一支持 `OPD2413` 和 `OPD2409` 双机型。
 
-### 2. 官方开源备选 APK（强烈建议准备，均来自 GitHub 官方 Releases）
-* **Shizuku**（`RikkaApps/Shizuku`）：供 Shark 提权授权使用；本技能脚本支持通过 USB ADB 直接运行 `start.sh` 一键免配对激活。
-* **KernelSU-Next**（`KernelSU-Next/KernelSU-Next`）：若原版 KernelSU 管理器不兼容当前内核，可直接顶上。
-* **Oplus-Multi-Root**（开源社区备选提权工具）：万一当前 ColorOS 16 小版本内核未被 Shark 收录时作为备选。
-* *(下载提醒：通过代理从 GitHub 下载 APK 时，务必用 `curl -fL --retry 3` 并在下载后用 Python `zipfile.testzip()` 验证完整，避免静默截断。)*
+### 2. 官方开源备选 APK 与工具直达链接（可用脚本一键拉取并校验）
+可直接运行 `python3 scripts/fetch_official_assets.py --out ./work`（Windows 用 `python`）自动下载并校验以下全部开源文件，也可按需手动从官方地址下载：
+* **Google Android SDK Platform-Tools（`adb` / `fastboot`）**：https://developer.android.com/tools/releases/platform-tools
+* **Windows Google USB 驱动（Fastboot 黄色感叹号用）**：https://developer.android.com/studio/run/win-usb
+* **Shizuku（`RikkaApps/Shizuku`）**：https://github.com/RikkaApps/Shizuku/releases/latest （供 Shark 提权授权使用；本技能脚本支持通过 USB ADB 直接运行 `start.sh` 一键免配对激活）
+* **KernelSU-Next（`KernelSU-Next/KernelSU-Next`）**：https://github.com/KernelSU-Next/KernelSU-Next/releases/latest （若原版 KernelSU 管理器不兼容当前内核，可直接顶上）
+* **Oplus-Multi-Root（`touchscale/Oplus-Multi-Root`）**：https://github.com/touchscale/Oplus-Multi-Root/releases/latest （万一当前 ColorOS 16 小版本内核未被 Shark 收录时的开源备选提权工具）
+* *(下载提醒：通过代理从 GitHub 下载 APK 时，务必校验精确大小并用 `zipfile.testzip()` 验证完整，避免代理静默截断。)*
 
 ---
 

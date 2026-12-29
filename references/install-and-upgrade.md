@@ -6,10 +6,17 @@
 
 ## 一、获取并校验官方 `installer.img`
 
+推荐直接运行内置脚本一键下载最新版 `installer.img` 并自动核对官方 **`PREBUILT-SHA256SUMS`**：
+```bash
+# Windows 用 python，macOS / Linux 用 python3
+python3 scripts/fetch_official_assets.py --out ./work --installer-only
+```
+
+若手动下载：
 1. 访问官方最新 Release：https://github.com/yzddmr6/onepluspad-2pro-macos/releases/latest
-2. 下载 **`installer.img`**（约 96 MiB）和 **`SHA256SUMS`**。
+2. 下载 **`installer.img`**（约 96 MiB）和 **`PREBUILT-SHA256SUMS`**。
    * `v1.0.0` 起同一个 `installer.img` 自动根据分区表识别 **一加平板 2 Pro（`OPD2413`）**、**OPPO Pad 4 Pro（`OPD2409`）** 与 **OnePlus Pad 3（`OPD2415`）**，支持 8/12/16 GB 内存与 256/512 GB 存储。
-3. 核对 SHA-256：
+3. 核对 SHA-256（与 `PREBUILT-SHA256SUMS` 中 `installer.img` 一行比对）：
    ```bash
    # macOS / Linux
    shasum -a 256 installer.img
@@ -77,6 +84,15 @@ fastboot -s <SERIAL> boot /path/to/installer.img
   python3 scripts/rescue_serial_reboot.py
   ```
 * 脚本会优雅下发 `sync` 并让平板自动重启回 Bootloader Fastboot，然后直接再 `fastboot boot` 新版 `installer.img`，在 Wi-Fi 屏补填局域网代理即可满速完成升级。
+
+### 情况 C：代理明明填对了、进度停在 40% 或 60% 但速度掉成 `0 KB`（真实高频坑！）
+* **典型原因（90% 是这两条之一）**：
+  1. **换了新 Wi-Fi 导致电脑局域网 IP 变了**（例如昨天是 `192.168.10.100`，今天换 Wi-Fi 变成 `192.168.1.100`），平板还在连旧 IP；
+  2. **电脑代理软件在「智能分流 / 规则模式」把 `github.com` 误放直连，或当前选中节点对 GitHub 间歇性 TLS 瞬断**（实测表现：代理端口返回 `200 Connection established` 后 0.07 秒直接 `SSL_ERROR_SYSCALL` 断连，平板就一直停在 `0 KB`）。
+* **10 秒精准排查与修复**：
+  1. 在电脑端跑 `python3 scripts/check_environment_and_device.py --test-net`（Windows 用 `python`），核对最新的 **`电脑IP:端口`**，并看「经代理连续 3 次测 GitHub API」是否 **3/3 稳定**；
+  2. 如果不是 3/3 稳定：立刻在电脑代理客户端里**切到「全局模式（Global）」并手动换一条稳定的单节点（如香港 / 日本 / 新加坡 IEPL）**，重跑 `--test-net` 确认 3/3 全绿；
+  3. 确认平板代理栏填的是最新 IP:端口，点重试或稍等片刻速度就会立刻拉满（通常 1–3 MB/s 以上）。
 
 ---
 

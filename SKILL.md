@@ -46,7 +46,7 @@ description: >-
 | **阶段 0** | 需求确认与电脑环境/代理体检 | `scripts/check_environment_and_device.py` |
 | **阶段 1** | 连接平板只读体检（机型 / ColorOS 版本 / 槽位 / 解锁状态） | `scripts/check_environment_and_device.py` |
 | **阶段 1.5** | （仅 B 槽时）切回 A 槽 + 全量包真校验 | `references/slot-b-to-slot-a.md` + `scripts/verify_ota_payload.py` |
-| **阶段 2** | 准备并安全解包 8E 解锁文件 + 备选提权工具与最新 `installer.img` | `references/unlock-and-backup.md` + `scripts/extract_unlock_exe.py` |
+| **阶段 2** | 一键拉取官方 `installer.img` & 开源 APK + 静态解包社区 8E 解锁包 | `references/unlock-and-backup.md` + `scripts/fetch_official_assets.py` + `scripts/extract_unlock_exe.py` |
 | **阶段 3** | 获取临时 Root → 黄金冷备份 → 刷写工程 `abl_a/b`（回读校验）→ 解锁 BL | `references/unlock-and-backup.md` + `scripts/cold_backup_and_flash_abl.py` |
 | **阶段 4** | 校验 Fastboot 三项硬指标 → `fastboot boot installer.img` → 局域网代理高速装机 | `references/install-and-upgrade.md` + `scripts/rescue_serial_reboot.py` |
 | **阶段 5** | 装机后验机、关闭安卓自动更新、FAQ 与后续升级 | `references/post-install-faq.md` |
@@ -118,11 +118,15 @@ python3 scripts/check_environment_and_device.py
 
 进入本阶段前，读取 [`references/unlock-and-backup.md`](./references/unlock-and-backup.md)。
 
-1. **下载官方最新版 `installer.img`（来自 `yzddmr6/onepluspad-2pro-macos` Releases）**：
-   - 从 https://github.com/yzddmr6/onepluspad-2pro-macos/releases/latest 获取 `installer.img` 与 `SHA256SUMS`（`v1.0.0` 及以上使用同一个 `installer.img` 自动识别 `OPD2413` / `OPD2409` / `OPD2415`，8/12/16 GB、256/512 GB 通用）。
-   - 若用户本机有代理，下载时给 `curl` 加上 `-x http://127.0.0.1:<PORT>` 并校对官方 `SHA256SUMS`；下载完毕确认文件非截断。
-2. **准备社区 SM8750（8E）解锁包与备选开源 APK**：
-   - 引导用户按 [`references/unlock-and-backup.md`](./references/unlock-and-backup.md) 自行获取社区 SM8750（8E）解锁工具包（严禁使用 `8E5` / 骁龙 8 Elite Gen 5 解锁工具！），并可从 GitHub 官方 Releases 下载开源备选包 `Shizuku.apk`、`KernelSU-Next.apk`、`Oplus-Multi-Root.apk`（下载后一律做 ZIP 完整性检查，防止被代理截断）。
+1. **一键拉取并校验官方最新版 `installer.img` 与开源备选 APK**：
+   直接运行内置脚本，自动从官方 Releases 拉取 `yzddmr6/onepluspad-2pro-macos` 最新 `installer.img`（自动核对 **`PREBUILT-SHA256SUMS`**）以及开源 `Shizuku.apk`、`KernelSU-Next.apk`、`Oplus-Multi-Root.apk`（自动做字节数与 ZIP 完整校验）：
+   ```bash
+   # Windows 用 python，macOS / Linux 用 python3
+   python3 scripts/fetch_official_assets.py --out ./work
+   ```
+   *(若代理未被自动识别，显式追加 `--proxy http://127.0.0.1:<PORT>`；`v1.0.0+` 使用同一个 `installer.img` 自动识别 `OPD2413` / `OPD2409` / `OPD2415`。)*
+2. **准备并静态解包社区 SM8750（8E）解锁包**：
+   - 引导用户按 [`references/unlock-and-backup.md`](./references/unlock-and-backup.md) 自行获取社区 SM8750（8E）解锁工具包（严禁使用 `8E5` / 骁龙 8 Elite Gen 5 解锁工具！）。
    - **Windows / macOS / Linux 全平台统一安全解包（推荐直接静态提取，绝不运行未知 `.exe`、也不怕 Windows 杀软误删或工具写死只认单机型）**：
      ```bash
      # Windows PowerShell 用 python，macOS / Linux 用 python3

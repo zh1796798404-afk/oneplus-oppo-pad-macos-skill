@@ -76,12 +76,27 @@ git clone https://github.com/zh1796798404-afk/oneplus-oppo-pad-macos-skill.git \
 
 ---
 
-## 本 Skill 内置了什么？（全部 5 个脚本均为零依赖 Python 3，Win/Mac/Linux 通用）
+## 刷机前文件来源总览（小白一眼看懂，不是漏传！）
+
+本仓库出于版权与安全合规考量，**不直接打包上传厂商专有固件或第三方闭源 `.exe`**；需要的所有文件来源一目了然：
+
+| 文件 | 获取方式 | 说明 |
+| --- | --- | --- |
+| **官方 `installer.img` + `PREBUILT-SHA256SUMS`** | **Agent 一键自动下载并校验**（`scripts/fetch_official_assets.py`） | 自动从 [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos/releases/latest) 拉取最新版并核对 SHA-256 |
+| **开源备选 APK**（`Shizuku` / `KernelSU-Next` / `Oplus-Multi-Root`） | **Agent 一键自动下载并校验**（`scripts/fetch_official_assets.py`） | 自动从各开源项目官方 Releases 拉取并校验 ZIP 完整性 |
+| **ADB / Fastboot 与驱动** | 免费官方获取：[Platform-Tools](https://developer.android.com/tools/releases/platform-tools) / [Google USB 驱动](https://developer.android.com/studio/run/win-usb) | Agent 会指导按 Windows / macOS / Linux 一键安装 |
+| **社区 SM8750（8E）解锁包**（唯一需自行准备的文件） | 在酷安搜索「一加平板 2 Pro / OPPO Pad 4 Pro 8E 解锁」下载 | 下载后直接把 `.exe` 或 `.zip` 路径交给 Agent，用本技能脚本**纯静态解包并自动拦截 8E5 错包**（全程无需运行 `.exe`） |
+| **同版本官方全量包**（仅 B 槽机器需要） | 仅当体检发现处于 B 槽（`_b`）时按指引下载 | 用 `scripts/verify_ota_payload.py` 核对 `payload.bin` 真实 SHA-256 后本地安装切回 A 槽 |
+
+---
+
+## 本 Skill 内置了什么？（全部 6 个脚本均为零依赖 Python 3，Win/Mac/Linux 通用）
 
 | 文件 / 目录 | 作用 |
 | --- | --- |
 | [`SKILL.md`](./SKILL.md) | 完整的 6 阶段 Agent 编排流程、强制暂停确认门禁、Win/Mac/Linux 全平台分流引导 |
-| [`scripts/check_environment_and_device.py`](./scripts/check_environment_and_device.py) | 跨平台只读一键体检：检查 `adb`/`fastboot`/代理连通性（含 Windows 注册表与 macOS 系统代理自动检测）+ 机型识别 + ColorOS 17 拦截 + A/B 槽位 + Fastboot 三项硬指标 |
+| [`scripts/check_environment_and_device.py`](./scripts/check_environment_and_device.py) | 跨平台只读一键体检：检查 `adb`/`fastboot`/代理连通性（含连续 3 次 GitHub 稳定性防瞬断测速）+ 机型识别 + ColorOS 17 拦截 + A/B 槽位 + Fastboot 三项硬指标 |
+| [`scripts/fetch_official_assets.py`](./scripts/fetch_official_assets.py) | 一键从官方 GitHub Releases 拉取最新版 `installer.img`（自动核对 `PREBUILT-SHA256SUMS`）与开源备选 APK（`Shizuku` / `KernelSU-Next` / `Oplus-Multi-Root`）并做完整校验 |
 | [`scripts/extract_unlock_exe.py`](./scripts/extract_unlock_exe.py) | 跨平台纯 Python 静态解包器（Win/Mac/Linux 通用，绝不运行 `.exe`）：从社区 SM8750 解锁 `.exe` 或 `.zip` 安全提取 `abl_ubl.img` 与 APK，自动拦截 8E5 错包与损坏包 |
 | [`scripts/cold_backup_and_flash_abl.py`](./scripts/cold_backup_and_flash_abl.py) | 交互式黄金冷备份 + `abl_a/abl_b` 双槽刷写 + 回读 SHA-256 校验与自动回滚保护（同时支持 `OPD2413` & `OPD2409`） |
 | [`scripts/verify_ota_payload.py`](./scripts/verify_ota_payload.py) | 同版本官方全量包真校验：读取 `payload_properties.txt` 的 `FILE_HASH` 核对 `payload.bin` 真实 SHA-256 |

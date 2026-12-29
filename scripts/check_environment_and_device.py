@@ -156,12 +156,22 @@ def check_host_env(proxy_port_arg: int | None, test_proxy_net: bool) -> None:
         )
         if test_proxy_net and local_ok:
             px = f"http://127.0.0.1:{proxy_port}"
-            for label, url in (
-                ("GitHub API", "https://api.github.com"),
-                ("Apple CDN", "https://updates.cdn-apple.com"),
-            ):
-                ok, detail = test_http_via_proxy(px, url)
-                print(f"    - 经代理测 {label}: {'✅ ' + detail if ok else '⚠️ ' + detail}")
+            gh_ok = 0
+            last_gh_msg = ""
+            for _ in range(3):
+                ok, detail = test_http_via_proxy(px, "https://api.github.com")
+                if ok:
+                    gh_ok += 1
+                last_gh_msg = detail
+            if gh_ok == 3:
+                print(f"    - 经代理连续 3 次测 GitHub API: ✅ 3/3 稳定 ({last_gh_msg})")
+            else:
+                print(
+                    f"    - 经代理连续 3 次测 GitHub API: ⚠️ 仅 {gh_ok}/3 成功（最后结果: {last_gh_msg}）"
+                    " -> 极易导致平板卡 0 KB！请在代理软件切「全局模式」并换一条稳定单节点后复测。"
+                )
+            ok_apple, detail_apple = test_http_via_proxy(px, "https://updates.cdn-apple.com")
+            print(f"    - 经代理测 Apple CDN: {'✅ ' + detail_apple if ok_apple else '⚠️ ' + detail_apple}")
     else:
         print(f"  本机局域网代理: 未检测到（LAN_IP={lan_ip or '无'}, PROXY_PORT={proxy_port or '无'}）")
         print("    提示：刷机下载 13 GiB macOS 时建议电脑开代理并允许局域网连接，再加 --proxy-port <端口> 复测。")
