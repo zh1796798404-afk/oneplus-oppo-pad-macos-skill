@@ -4,13 +4,13 @@
 
 ---
 
-## 一、所需文件与获取方式（安全合规原则）
+## 一、所需文件与获取方式
 
-> **为什么本 Skill 不直接内置解锁 `.exe` 或 `abl_ubl.img`？**
-> 工程 `abl` 属于厂商签名固件，本公开技能仓库不二次分发任何专有二进制，所有载荷均由用户在本地自行从公开社区/官方渠道获取并由脚本严格校验。
+> **本仓库已内置 3 个已提取的 SM8750（8E）载荷**：[`assets/8e-extracted/`](../assets/8e-extracted/) 下的 `abl_ubl.img`、`KernelSU.apk`、`base.apk`（Shark 2.6.26），由维护者从社区解锁包静态提取且未修改。它们属于第三方二进制（工程 ABL 为厂商签名固件，Shark 为闭源提权工具），**不属于仓库 MIT 许可范围**，版权归各自权利人；来源自述、APK 包名/签名证书指纹与逐项识别结果见 [`PROVENANCE.md`](../assets/8e-extracted/PROVENANCE.md)，SHA-256 清单见 [`SHA256SUMS.txt`](../assets/8e-extracted/SHA256SUMS.txt)。如内置版本不适用，也可按下文自行获取新版并静态解包。
 
-### 1. 社区 SM8750（8E）解锁包（必需）
-* 在酷安（搜索「一加平板 2 Pro 解锁」「OPPO Pad 4 Pro 8E 解锁」等最新实测贴）获取适用于 **欧加真骁龙 8E（SM8750）** 的一键解锁包（常见为 PyInstaller 打包的 `.exe` 或 `.zip`，内含 1 MiB 工程 `abl_ubl.img`、`KernelSU.apk` 与 `base.apk` / Shark）。
+### 1. 社区 SM8750（8E）解锁载荷（仓库已内置；也可自取新版）
+* **直接使用内置版**：在仓库根目录执行 `(cd assets/8e-extracted && shasum -a 256 -c SHA256SUMS.txt)`，看到 3 个 `OK` 后，把阶段 3 命令的 `--extracted` 指向 `assets/8e-extracted` 即可；Windows 用 `certutil -hashfile <文件> SHA256` 逐项对照 [`SHA256SUMS.txt`](../assets/8e-extracted/SHA256SUMS.txt)。内置 `abl_ubl.img` 的 SHA-256 已与两个脚本里的 `KNOWN_SM8750_ABL_SHA256` 一致，`base.apk` 经 `aapt`/`apksigner` 识别为 `com.shark.kty` 2.6.26（个人证书 `PYB110 OneClick Tool` 签名，仅 arm64-v8a 原生代码），`KernelSU.apk` 为 `me.weishu.kernelsu` v3.3.1（`CN=KernelSU` 证书签名）。
+* **或自行获取其他/更新版**：在酷安（搜索「一加平板 2 Pro 解锁」「OPPO Pad 4 Pro 8E 解锁」等最新实测贴）获取适用于 **欧加真骁龙 8E（SM8750）** 的一键解锁包（常见为 PyInstaller 打包的 `.exe` 或 `.zip`，内含 1 MiB 工程 `abl_ubl.img`、`KernelSU.apk` 与 `base.apk` / Shark）。获取后按下文第二节静态解包，并把 `--extracted` 指向新目录；不要与 `8E5` 文件混放。
 * **⚠️ 致命防呆警告（绝对不能搞混！）**：
   - **严禁使用 `8E5`（骁龙 8 Elite Gen 5 / SM8850）的解锁工具！** 刷错 `abl` 会直接黑砖。
   - 若下载的压缩包里同时有「一加 pad2pro 专用」「欧加真 8E 解锁文件」「8E5 解锁」，**立刻删掉 `8E5` 目录**，只留 SM8750（8E）文件。
@@ -39,18 +39,18 @@ python3 scripts/extract_unlock_exe.py /path/to/欧加真8E解锁文件.exe --out
 脚本会：
 1. 以只读二进制方式解析 PyInstaller CArchive（或 `.zip`）；
 2. 自动提取 `abl_ubl.img`、`KernelSU.apk`、`base.apk`（Shark）；
-3. 校验 `abl_ubl.img` 必须满足：精确 `1,048,576` 字节（1 MiB）、合法 `\x7fELF` 头、不含 8E5/SM8850 特征，并核对社区广泛验证的 SM8750 工程 ABL SHA-256；
+3. 校验 `abl_ubl.img` 必须满足：精确 `1,048,576` 字节（1 MiB）、合法 `\x7fELF` 头、不含 8E5/SM8850 特征，并核对社区广泛验证的 SM8750 工程 ABL SHA-256（不一致时脚本只给警告；随后 `cold_backup_and_flash_abl.py` 默认拒绝非基准哈希，除非显式加 `--allow-custom-abl-sha256`）；
 4. 对每个提取出的 `.apk` 运行 `zipfile.testzip()` 确保无损坏。
 
 ---
 
 ## 三、执行临时 Root、黄金冷备份与解锁
 
-确保平板已开启 **USB 调试** + **OEM 解锁**、当前处于 **A 槽（`_a`）**、并且已备份重要资料，然后运行：
+确保平板已开启 **USB 调试** + **OEM 解锁**、当前处于 **A 槽（`_a`）**、并且已备份重要资料，然后在 skill 根目录运行（用内置载荷；若你已自行解包新版，把 `--extracted` 改为 `./work/8e-extracted`）：
 
 ```bash
 python3 scripts/cold_backup_and_flash_abl.py \
-  --extracted ./work/8e-extracted \
+  --extracted assets/8e-extracted \
   --backup-dir ./work/tablet-backup \
   --extra-apk-dir ./work/backup-apk
 ```

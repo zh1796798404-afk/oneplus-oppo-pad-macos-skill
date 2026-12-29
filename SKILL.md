@@ -7,7 +7,8 @@ description: >-
   supports Windows, macOS, and Linux host computers (Windows USB/Fastboot driver &
   firewall setup, plus pure-Python static unpacking so neither Windows nor Mac users
   need to execute unknown .exe files). Use whenever a user wants to prepare, unlock
-  Bootloader, fix slot B, unpack SM8750 8E unlock tools on Windows/Mac/Linux, install
+  Bootloader, fix slot B, unpack SM8750 8E unlock tools (or reuse the extracted payloads
+  bundled under assets/8e-extracted) on Windows/Mac/Linux, install
   or upgrade native macOS on OnePlus Pad 2 Pro or OPPO Pad 4 Pro, configure LAN proxy
   for fast 13 GB macOS download, rescue a stuck installer over USB serial, or
   troubleshoot post-install issues (Apple Music DRM, mic noise, bypass charging,
@@ -125,9 +126,15 @@ python3 scripts/check_environment_and_device.py
    python3 scripts/fetch_official_assets.py --out ./work
    ```
    *(若代理未被自动识别，显式追加 `--proxy http://127.0.0.1:<PORT>`；`v1.0.0+` 使用同一个 `installer.img` 自动识别 `OPD2413` / `OPD2409` / `OPD2415`。)*
-2. **准备并静态解包社区 SM8750（8E）解锁包**：
-   - 引导用户按 [`references/unlock-and-backup.md`](./references/unlock-and-backup.md) 自行获取社区 SM8750（8E）解锁工具包（严禁使用 `8E5` / 骁龙 8 Elite Gen 5 解锁工具！）。
-   - **Windows / macOS / Linux 全平台统一安全解包（推荐直接静态提取，绝不运行未知 `.exe`、也不怕 Windows 杀软误删或工具写死只认单机型）**：
+2. **准备并校验社区 SM8750（8E）解锁载荷（仓库已内置，可直接用）**：
+   - 本仓库 [`assets/8e-extracted/`](./assets/8e-extracted/) 已随附从社区解锁包静态提取、未经修改的 `abl_ubl.img`、`KernelSU.apk`、`base.apk`（Shark 2.6.26）。它们属于第三方二进制，不在仓库 MIT 许可内；来源说明、APK 包名与签名证书指纹见 [`assets/8e-extracted/PROVENANCE.md`](./assets/8e-extracted/PROVENANCE.md)，SHA-256 见 [`assets/8e-extracted/SHA256SUMS.txt`](./assets/8e-extracted/SHA256SUMS.txt)。
+   - 使用内置载荷前先核对哈希（macOS / Linux 在仓库根目录执行；Windows 用 `certutil -hashfile <文件> SHA256` 对照清单）：
+     ```bash
+     (cd assets/8e-extracted && shasum -a 256 -c SHA256SUMS.txt)
+     ```
+     然后阶段 3 直接把 `--extracted` 指向该目录（见阶段 3 命令），不必再找社区解锁包；**推荐先读完 [`references/unlock-and-backup.md`](./references/unlock-and-backup.md)**。
+   - 如果内置版本在你的系统版本上不适用，或你想改用更新版：仍可按参考文档自行获取社区 SM8750（8E）解锁工具包（**严禁使用 `8E5` / 骁龙 8 Elite Gen 5 解锁工具！**），并用下面的静态解包器校验；不要把内置文件与 8E5 包混用。
+   - **Windows / macOS / Linux 全平台统一安全解包（仅在使用自备的新版 `.exe` / `.zip` 时需要；绝不运行未知 `.exe`）**：
      ```bash
      # Windows PowerShell 用 python，macOS / Linux 用 python3
      python3 scripts/extract_unlock_exe.py /path/to/unlock_pack.exe --out ./work/8e-extracted
@@ -138,11 +145,11 @@ python3 scripts/check_environment_and_device.py
 
 ## 阶段 3：临时 Root → 黄金冷备份 → 刷写工程 `abl` → 解锁 BL
 
-确认用户已备份平板上的个人重要照片/文件（解锁会清空全部用户数据），然后运行交互式冷备份与刷写脚本：
+确认用户已备份平板上的个人重要照片/文件（解锁会清空全部用户数据），然后在 skill 根目录运行交互式冷备份与刷写脚本（`--extracted` 指向仓库内置载荷；若你自行解包了新版，改指 `./work/8e-extracted`）：
 
 ```bash
 python3 scripts/cold_backup_and_flash_abl.py \
-  --extracted ./work/8e-extracted \
+  --extracted assets/8e-extracted \
   --backup-dir ./work/tablet-backup \
   --extra-apk-dir ./work/backup-apk
 ```

@@ -10,8 +10,9 @@
      - KernelSU-Next.apk    (KernelSU-Next/KernelSU-Next)
      - Oplus-Multi-Root.apk (touchscale/Oplus-Multi-Root)
 
-说明：社区 SM8750 (8E) 解锁包（含厂商签名工程 abl）不在公开仓库二次分发，
-需用户按 references/unlock-and-backup.md 自行获取后交给 extract_unlock_exe.py 静态解包。
+说明：社区 SM8750 (8E) 解锁包已由维护者静态提取为 assets/8e-extracted/ 下的
+abl_ubl.img、KernelSU.apk、base.apk（第三方二进制，见该目录 PROVENANCE.md）；
+若需其他版本，可按 references/unlock-and-backup.md 自行获取后交给 extract_unlock_exe.py 解包。
 """
 
 from __future__ import annotations
@@ -253,7 +254,7 @@ def main() -> None:
         fetch_backup_apks(args.out, proxy, args.dry_run)
 
     print("\n🎉 官方开源前置文件检查/准备完成！")
-    print("提示：社区 SM8750 (8E) 解锁包（含工程 abl）需自行下载后用 scripts/extract_unlock_exe.py 静态解包。")
+    print("提示：SM8750 (8E) 载荷已内置在 assets/8e-extracted/；若改用其他版本，可自行下载后用 scripts/extract_unlock_exe.py 静态解包。")
 
 
 if __name__ == "__main__":

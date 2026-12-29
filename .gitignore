@@ -9,3 +9,7 @@ __pycache__/
 03-tablet-backup/
 backup/
 work/
+
+# 随仓库显式跟踪的 3 个 SM8750 (8E) 载荷（其余 *.img / *.apk 仍忽略）
+!assets/8e-extracted/
+!assets/8e-extracted/**

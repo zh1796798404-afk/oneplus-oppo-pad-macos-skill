@@ -27,7 +27,8 @@
 | **Linux（Ubuntu 等）** | ✅ **完全支持** | 同样免 Windows 静态解包、全套 Python 标准库脚本零依赖运行，支持 udev 与 `/dev/ttyACM*` 串口救援 |
 
 ### 3. 核心安全红线
-* 本仓库**不包含、不分发任何原厂专有固件、Apple 系统镜像、第三方解锁二进制或单机校准文件**，仅提供开源编排流程、跨平台只读体检/校验脚本与安全防呆工具。
+* 仓库的编排流程、脚本与文档采用 MIT 许可；另在 [`assets/8e-extracted/`](./assets/8e-extracted/) 内置 **3 个**从社区 SM8750（8E）解锁包静态提取、未经修改的二进制载荷（`abl_ubl.img`、`base.apk`（Shark）、`KernelSU.apk`），每个文件的来源、签名指纹与 SHA-256 见 [`assets/8e-extracted/PROVENANCE.md`](./assets/8e-extracted/PROVENANCE.md) 和 [`SHA256SUMS.txt`](./assets/8e-extracted/SHA256SUMS.txt)。**这三个第三方二进制不属于 MIT 许可范围**，版权归各自权利人所有，仅供本流程离线使用；如权利人提出异议会立即移除。
+* 仓库仍**不包含** `installer.img`、原厂全量 OTA、Apple 系统镜像或任何单机校准备份；冷备份仍强制只读导出原厂分区到你的电脑。
 * 解锁前强制把原厂 `abl_a` / `abl_b`、`persist`（出厂校准）、`ocdt`、`boot_a` / `init_boot_a` / `vendor_boot_a`、`vbmeta*` 全套只读冷备份到你的电脑，刷写后立即回读校验 SHA-256，不一致自动还原。
 
 ---
@@ -76,16 +77,17 @@ git clone https://github.com/zh1796798404-afk/oneplus-oppo-pad-macos-skill.git \
 
 ---
 
-## 刷机前文件来源总览（小白一眼看懂，不是漏传！）
+## 刷机前文件来源总览（哪些已内置、哪些需下载）
 
-本仓库出于版权与安全合规考量，**不直接打包上传厂商专有固件或第三方闭源 `.exe`**；需要的所有文件来源一目了然：
+本仓库不打包 `installer.img`、原厂全量 OTA、Apple 系统镜像或完整解锁 `.exe`；为了离线也能直接用，仅在 [`assets/8e-extracted/`](./assets/8e-extracted/) 内置了下面 3 个已静态提取的载荷。它们来自社区解锁包，版权归原作者/厂商，不在 MIT 许可范围内，详见 [`PROVENANCE.md`](./assets/8e-extracted/PROVENANCE.md)。其余文件按下表获取：
 
 | 文件 | 获取方式 | 说明 |
 | --- | --- | --- |
+| **内置 8E 载荷：`abl_ubl.img` + `base.apk`（Shark）+ `KernelSU.apk`** | **已随仓库提供**：[`assets/8e-extracted/`](./assets/8e-extracted/) | 从社区 SM8750 解锁包静态提取的原文件。`abl_ubl.img` 为 1 MiB、SHA-256 `2ecda4c7…f20a72`，与脚本内置基准一致；`base.apk` 为 Shark `com.shark.kty` 2.6.26；`KernelSU.apk` 为 `me.weishu.kernelsu` v3.3.1。完整 SHA-256 见 [`SHA256SUMS.txt`](./assets/8e-extracted/SHA256SUMS.txt)，签名指纹见 [`PROVENANCE.md`](./assets/8e-extracted/PROVENANCE.md) |
 | **官方 `installer.img` + `PREBUILT-SHA256SUMS`** | **Agent 一键自动下载并校验**（`scripts/fetch_official_assets.py`） | 自动从 [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos/releases/latest) 拉取最新版并核对 SHA-256 |
 | **开源备选 APK**（`Shizuku` / `KernelSU-Next` / `Oplus-Multi-Root`） | **Agent 一键自动下载并校验**（`scripts/fetch_official_assets.py`） | 自动从各开源项目官方 Releases 拉取并校验 ZIP 完整性 |
 | **ADB / Fastboot 与驱动** | 免费官方获取：[Platform-Tools](https://developer.android.com/tools/releases/platform-tools) / [Google USB 驱动](https://developer.android.com/studio/run/win-usb) | Agent 会指导按 Windows / macOS / Linux 一键安装 |
-| **社区 SM8750（8E）解锁包**（唯一需自行准备的文件） | 在酷安搜索「一加平板 2 Pro / OPPO Pad 4 Pro 8E 解锁」下载 | 下载后直接把 `.exe` 或 `.zip` 路径交给 Agent，用本技能脚本**纯静态解包并自动拦截 8E5 错包**（全程无需运行 `.exe`） |
+| **其他/更新版社区 SM8750（8E）解锁包**（可选，内置版不适用时） | 在酷安搜索「一加平板 2 Pro / OPPO Pad 4 Pro 8E 解锁」下载 | 下载后把 `.exe` 或 `.zip` 路径交给 Agent，用本技能脚本**纯静态解包并校验 ABL**（全程无需运行 `.exe`）；随后把阶段 3 的 `--extracted` 指向新目录，严禁混用 8E5 |
 | **同版本官方全量包**（仅 B 槽机器需要） | 仅当体检发现处于 B 槽（`_b`）时按指引下载 | 用 `scripts/verify_ota_payload.py` 核对 `payload.bin` 真实 SHA-256 后本地安装切回 A 槽 |
 
 ---
@@ -95,6 +97,7 @@ git clone https://github.com/zh1796798404-afk/oneplus-oppo-pad-macos-skill.git \
 | 文件 / 目录 | 作用 |
 | --- | --- |
 | [`SKILL.md`](./SKILL.md) | 完整的 6 阶段 Agent 编排流程、强制暂停确认门禁、Win/Mac/Linux 全平台分流引导 |
+| [`assets/8e-extracted/`](./assets/8e-extracted/) | 随仓库内置的 3 个 SM8750（8E）载荷：`abl_ubl.img`、`base.apk`（Shark 2.6.26）、`KernelSU.apk`（v3.3.1），附 [`SHA256SUMS.txt`](./assets/8e-extracted/SHA256SUMS.txt) 与 [`PROVENANCE.md`](./assets/8e-extracted/PROVENANCE.md)；第三方二进制，不在 MIT 许可内 |
 | [`scripts/check_environment_and_device.py`](./scripts/check_environment_and_device.py) | 跨平台只读一键体检：检查 `adb`/`fastboot`/代理连通性（含连续 3 次 GitHub 稳定性防瞬断测速）+ 机型识别 + ColorOS 17 拦截 + A/B 槽位 + Fastboot 三项硬指标 |
 | [`scripts/fetch_official_assets.py`](./scripts/fetch_official_assets.py) | 一键从官方 GitHub Releases 拉取最新版 `installer.img`（自动核对 `PREBUILT-SHA256SUMS`）与开源备选 APK（`Shizuku` / `KernelSU-Next` / `Oplus-Multi-Root`）并做完整校验 |
 | [`scripts/extract_unlock_exe.py`](./scripts/extract_unlock_exe.py) | 跨平台纯 Python 静态解包器（Win/Mac/Linux 通用，绝不运行 `.exe`）：从社区 SM8750 解锁 `.exe` 或 `.zip` 安全提取 `abl_ubl.img` 与 APK，自动拦截 8E5 错包与损坏包 |
